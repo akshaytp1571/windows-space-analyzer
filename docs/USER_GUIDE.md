@@ -84,6 +84,10 @@ part of a name or folder. Click a column heading to sort.
 Select one or more rows and use **Move to Recycle Bin**, or **Open location** to
 show the file in Explorer. Double-clicking a row opens its folder.
 
+Windows may refuse a move when a file or a related file is in use. Close the
+program using it and retry. The result dialog identifies failed or partial moves,
+and a file that could not be moved stays in its original location.
+
 Files inside `AppData` carry a warning: some applications keep their data there,
 and removing it can reset that application.
 
@@ -445,5 +449,5 @@ usually reduces the figure.
 
 ### How do I know which version I am running?
 
-The window title shows the version, for example `Windows Space Analyzer 1.2.1`
+The window title shows the version, for example `Windows Space Analyzer 1.2.2`
 for this source release. The log file records it too.

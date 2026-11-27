@@ -153,5 +153,20 @@ def _entry_bytes(entry: os.DirEntry) -> tuple[int, int]:
 
 
 def _reason(exc: Exception) -> str:
-    """Return the exception text, or its class name when the text is empty."""
-    return str(exc).strip() or type(exc).__name__
+    """Return a useful message for common Windows Recycle Bin failures."""
+    # IFileOperation reports COPYENGINE_E_SHARING_VIOLATION_DEST when Windows
+    # cannot move an item because the item or a related destination is in use.
+    # `send2trash` exposes this as an OLE HRESULT rather than a normal Win32
+    # sharing-violation code, which is not actionable to users as-is.
+    winerror = getattr(exc, "winerror", None)
+    try:
+        code = int(winerror) & 0xFFFFFFFF if winerror is not None else None
+    except (TypeError, ValueError):
+        code = None
+    text = str(exc).strip()
+    if code in {32, 33, 0x80270028} or "0x80270028" in text.casefold():
+        return (
+            "Windows could not move this item because it or a related file is in use. "
+            "Close the program using it and try again."
+        )
+    return text or type(exc).__name__

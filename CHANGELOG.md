@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] — 2026-11-27
+
+### Fixed
+
+- Recycle Bin reports now explain Windows sharing/OLE errors as an in-use file,
+  and distinguish a failed or partial move from a successful one.
+
 ## [1.2.1] — 2026-11-27
 
 ### Fixed
@@ -210,7 +217,8 @@ First public release.
 - Complete documentation: user guide, safety model, architecture contract and
   development guide
 
-[Unreleased]: https://github.com/akshaytp1571/windows-space-analyzer/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/akshaytp1571/windows-space-analyzer/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.2.2
 [1.2.1]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.2.1
 [1.2.0]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.2.0
 [1.1.1]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.1.1

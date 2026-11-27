@@ -132,6 +132,33 @@ class UiSmokeTest(unittest.TestCase):
 
         exec_dialog.assert_called_once()
 
+    def test_recycle_report_title_reflects_failed_moves(self) -> None:
+        from space_analyzer.models import ActionFailure, ActionReport
+        from space_analyzer.ui.dialogs import _recycle_result_title, _report_html
+
+        failed = ActionReport(
+            action="recycle",
+            failed=[ActionFailure("locked.exe", "in use")],
+        )
+        partial = ActionReport(
+            action="recycle",
+            removed_count=1,
+            failed=[ActionFailure("locked.exe", "in use")],
+        )
+
+        self.assertEqual(
+            _recycle_result_title("Moved to Recycle Bin", [failed]),
+            "Could not move to Recycle Bin",
+        )
+        self.assertEqual(
+            _recycle_result_title("Moved to Recycle Bin", [partial]),
+            "Partially moved to Recycle Bin",
+        )
+        html = _report_html(failed)
+        self.assertIn("moved <b", html)
+        self.assertIn("·&nbsp; size ", html)
+        self.assertNotIn("freed ", html)
+
     def test_app_icon_has_every_size(self) -> None:
         from space_analyzer.ui import icons
 

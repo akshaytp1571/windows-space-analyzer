@@ -214,6 +214,25 @@ class DeleteToRecycleTests(CleanerTestCase):
         self.assertEqual(report.bytes_removed, 100)
 
 
+class RecycleErrorMessageTests(unittest.TestCase):
+    """Windows OLE sharing failures should explain how to retry."""
+
+    def test_destination_sharing_hresult_is_explained(self) -> None:
+        error = OSError("OLE error 0x80270028")
+        error.winerror = -2144927704
+
+        reason = recycle._reason(error)
+
+        self.assertIn("file is in use", reason)
+        self.assertIn("Close the program", reason)
+
+    def test_win32_sharing_violation_is_explained(self) -> None:
+        error = OSError("sharing violation")
+        error.winerror = 32
+
+        self.assertIn("file is in use", recycle._reason(error))
+
+
 class PerformTests(CleanerTestCase):
     """perform(): admin refusal, dry runs and each cleanup action."""
 

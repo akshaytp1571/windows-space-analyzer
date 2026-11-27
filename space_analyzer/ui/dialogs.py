@@ -83,13 +83,25 @@ def confirm(
 
 def show_reports(parent: QWidget | None, title: str, reports: list[ActionReport]) -> None:
     """Show what each cleanup action did: counts, space freed, messages and failures."""
+    title = _recycle_result_title(title, reports)
     dialog = QDialog(parent)
     dialog.setWindowTitle(title)
     dialog.resize(760, 580)
 
     heading_row = QHBoxLayout()
     heading_row.setSpacing(9)
-    heading_row.addWidget(icon_label("check", color=theme.SIGNAL, size=18))
+    has_failures = any(report.failed for report in reports)
+    all_recycle_failures = bool(reports) and all(
+        report.action in _RECYCLE_ACTIONS for report in reports
+    ) and has_failures and not any(report.removed_count for report in reports)
+    status_icon = "warning" if has_failures else "check"
+    if all_recycle_failures:
+        status_color = theme.ALERT
+    elif has_failures:
+        status_color = theme.WARN
+    else:
+        status_color = theme.SIGNAL
+    heading_row.addWidget(icon_label(status_icon, color=status_color, size=18))
     heading = set_role(QLabel(title.upper()), "page-title")
     heading_row.addWidget(heading, 1)
 
@@ -123,6 +135,23 @@ def show_reports(parent: QWidget | None, title: str, reports: list[ActionReport]
     dialog.deleteLater()
 
 
+def _recycle_result_title(title: str, reports: list[ActionReport]) -> str:
+    """Keep the Recycle Bin result title accurate when a move partly or wholly fails."""
+    if title != "Moved to Recycle Bin" or not reports or any(
+        report.action not in _RECYCLE_ACTIONS for report in reports
+    ):
+        return title
+    sent = sum(report.removed_count for report in reports)
+    failed = sum(len(report.failed) for report in reports)
+    if failed and sent:
+        return "Partially moved to Recycle Bin"
+    if failed:
+        return "Could not move to Recycle Bin"
+    if sent == 0:
+        return "No items needed moving"
+    return title
+
+
 def _reports_html(reports: list[ActionReport]) -> str:
     """Build the HTML body of the reports dialog. All text is escaped."""
     if not reports:
@@ -133,6 +162,9 @@ def _reports_html(reports: list[ActionReport]) -> str:
 def _report_html(report: ActionReport) -> str:
     """Build the section for one report: title, counts, notes, messages and failures."""
     name = report.title or _UNTITLED_NAMES.get(report.action, "Action")
+    is_recycle = report.action in _RECYCLE_ACTIONS
+    count_label = "moved" if is_recycle else "removed"
+    size_label = "size" if is_recycle else "freed"
     muted = theme.TEXT_MUTED
     signal = theme.SIGNAL
     good = theme.RISK_COLOR[Risk.SAFE]
@@ -144,8 +176,8 @@ def _report_html(report: ActionReport) -> str:
     ]
     parts.append(
         f'<p style="color:{muted}; margin:0 0 8px 0; font-size:12px;">'
-        f"removed <b style='color:{theme.TEXT};'>{util.format_count(report.removed_count)}</b>"
-        f" &nbsp;·&nbsp; freed "
+        f"{count_label} <b style='color:{theme.TEXT};'>{util.format_count(report.removed_count)}</b>"
+        f" &nbsp;·&nbsp; {size_label} "
         f"<b style='color:{good};'>{util.format_bytes(report.bytes_removed)}</b></p>"
     )
     if report.dry_run:
