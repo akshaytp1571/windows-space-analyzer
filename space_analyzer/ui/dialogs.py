@@ -89,7 +89,7 @@ def show_reports(parent: QWidget | None, title: str, reports: list[ActionReport]
 
     heading_row = QHBoxLayout()
     heading_row.setSpacing(9)
-    heading_row.addWidget(icon_label("check", theme.SIGNAL, 18))
+    heading_row.addWidget(icon_label("check", color=theme.SIGNAL, size=18))
     heading = set_role(QLabel(title.upper()), "page-title")
     heading_row.addWidget(heading, 1)
 

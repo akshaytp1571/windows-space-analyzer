@@ -31,13 +31,24 @@ change or to update the document in the same pull request.
 
 ## The one rule that is not negotiable
 
-**Nothing may delete, move, or modify a file without passing
+**Nothing may delete, move, or modify user or system content without passing
 `safety.validate_target` first, or being one of the documented exceptions.**
 
 If your change adds a code path that touches the disk, it must either go through
 `cleaner.delete_to_recycle` / `cleaner.perform`, or be added to the allowlist in
 `docs/ARCHITECTURE.md` with a written justification. Pull requests that bypass
 the safety gate are rejected regardless of how useful they are.
+
+The Startup page has one narrow, documented reversible-management exception. It
+may move a regular file that is a direct child of a configured Windows Startup
+folder into the app-owned disabled subfolder and later restore its original name;
+it may also move a supported Run/RunOnce registry value into the app-owned
+disabled registry branch and restore it. The exception covers only the startup
+entry itself: never edit or remove the target application, execute its command,
+or stop its running process. Preserve registry data/type, refuse stale entries
+and restore-name collisions, require administrator rights for all-users entries,
+and reject reparse points for Startup-folder moves. Changes must take effect at
+the next sign-in, not by terminating a process.
 
 Two related invariants:
 
@@ -70,6 +81,9 @@ The suite is `unittest`, one file per module under `tests/`.
 * If you add a cleanup rule, add it to `tests/test_rules.py` and to the item
   table in `docs/ARCHITECTURE.md`.
 * If you add a safety refusal, add it to `tests/test_safety.py`.
+* Startup-manager tests must use a fake registry and temporary Startup folders;
+  cover reversible enable/disable, current-user versus all-users permissions,
+  stale entries, name collisions and link/reparse-point refusals.
 
 ## Adding a cleanup item
 

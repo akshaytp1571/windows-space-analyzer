@@ -11,7 +11,7 @@ went, then helps you get it back — with a safety gate in front of every deleti
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/downloads/)
 [![PySide6](https://img.shields.io/badge/PySide6-6.x-41CD52.svg)](https://pypi.org/project/PySide6/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D4.svg)](#requirements)
-[![Tests](https://img.shields.io/badge/Tests-433%20passing-c8f751.svg)](#running-the-tests)
+[![Tests](https://img.shields.io/badge/Tests-unittest-c8f751.svg)](#running-the-tests)
 
 [Quick start](#quick-start) ·
 [What it does](#what-it-does) ·
@@ -45,6 +45,7 @@ not explicitly ask it to delete.
 | `04` | **Duplicates** | Files with identical content, grouped, with one copy marked to keep. |
 | `05` | **Apps** | Installed software, the size each publisher recorded, and its own uninstaller. |
 | `06` | **Watch** | Folders you choose, an optional size budget, and what changed since the last scan. |
+| `07` | **Startup** | Programs configured for sign-in; reversibly disable or restore supported entries. |
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -75,9 +76,10 @@ shrank between the last two scans of a drive:
 
 </details>
 
-### Beyond the original four pages
+### Additional features
 
-Three of these are new in 1.1.0, and one is an addition to an existing page.
+The file-type breakdown and the Apps and Watch pages were added in 1.1.0. The
+Startup page extends the app with reversible sign-in entry management.
 
 **A file-type breakdown on Large files.** A stacked bar and a legend split the
 listed files by kind — video, archive, installer and so on — so you can see
@@ -98,17 +100,25 @@ line says why.
 measures them and marks any that are over budget. Nothing is measured in the
 background, and a watch never deletes or moves anything.
 
+**Startup.** Lists values under the current-user and all-users Windows `Run` and
+`RunOnce` registry keys, along with regular files directly inside the current-user
+and all-users Startup folders. Disable an entry to keep Windows from using it at
+the next sign-in, then enable it later to restore it. This does not stop a program
+that is already running. Changes to all-users entries require administrator
+rights. Other launch mechanisms — such as services and scheduled tasks — are not
+listed or changed here.
+
 **Scan history and a change view.** Every finished scan is recorded so the Watch
 page can show which folders grew, shrank, appeared or vanished since the previous
 scan of the same drive. Only aggregate figures and the top-level folders are
 stored — not your file names — and the history is capped at 60 entries.
 
-**Export.** The file list, the app list, duplicate groups, cleanup suggestions and
-cleanup reports can all be written as CSV or JSON. CSV output is guarded against
-spreadsheet formula injection: a value starting with `=`, `+`, `-` or `@` is
-prefixed with an apostrophe so a file named `=cmd|calc` cannot run when the report
-is opened. CSV files also get a UTF-8 BOM, without which Excel renders non-ASCII
-paths as mojibake.
+**Export.** The Large files page can export its current file list, and the Apps
+page can export the installed-app list, as CSV or JSON. CSV output is guarded
+against spreadsheet formula injection: a value starting with `=`, `+`, `-` or `@`
+is prefixed with an apostrophe so a file named `=cmd|calc` cannot run when the
+report is opened. CSV files also get a UTF-8 BOM, without which Excel renders
+non-ASCII paths as mojibake.
 
 ### What it finds
 
@@ -152,8 +162,11 @@ cannot be undone — and *No* is the default button.
 **Links are never followed, and nothing is deleted recursively.** There is no
 `shutil.rmtree`, no `os.remove`, no `os.rmdir` anywhere in the package.
 
-**No telemetry, no network, no account.** Nothing leaves your machine. There is no
-settings file.
+**No telemetry, no network, no account.** Nothing leaves your machine. The app
+stores scan history and watched folders under `%LOCALAPPDATA%\WindowsSpaceAnalyzer`.
+Startup entries you disable remain in the app-managed registry location or
+disabled Startup subfolder until you restore them; there is no general
+preferences file.
 
 The full model — including the honest list of known limitations — is in
 **[docs/SAFETY.md](docs/SAFETY.md)**.
@@ -163,8 +176,10 @@ The full model — including the honest list of known limitations — is in
 ### Run the executable
 
 Download `WindowsSpaceAnalyzer.exe` from the
-[v1.0.1 release](https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.0.1)
-and run it. No Python needed. It runs as a normal user and offers **Restart as
+[project's GitHub Releases page](https://github.com/akshaytp1571/windows-space-analyzer/releases)
+and run it. Check the selected release's version and use its SHA-256 checksum if
+one is published; release assets can differ from the source checkout. No
+Python is needed. The app runs as a normal user and offers **Restart as
 administrator** for the items that need it.
 
 The binary is unsigned, so Windows SmartScreen will show a warning the first time
@@ -172,14 +187,7 @@ you run it. Click *More info* → *Run anyway*, or build it yourself from source
 with `build_exe.bat` if you would rather not trust a downloaded binary — that is a
 reasonable choice for a tool that deletes files.
 
-| | |
-|---|---|
-| File | `WindowsSpaceAnalyzer.exe` |
-| Version | 1.0.1 |
-| Size | 51,525,221 bytes (49.1 MB) |
-| SHA-256 | `add8e971198498f6497fcd2626e98d18fc205ea814545666f2b498b1d16bd475` |
-
-Verify it after downloading:
+If a checksum is published for that release, verify the download with:
 
 ```powershell
 Get-FileHash .\WindowsSpaceAnalyzer.exe -Algorithm SHA256
@@ -235,8 +243,8 @@ or
 .venv\Scripts\python.exe -m unittest discover -s tests -t .
 ```
 
-433 tests. Engine tests use temporary directories and a fake recycler, so no real
-file is ever touched. UI tests need PySide6 and run headless with
+Engine tests use temporary directories and a fake recycler, so no real file is
+ever touched. UI tests need PySide6 and run headless with
 `QT_QPA_PLATFORM=offscreen`.
 
 On Linux or in CI, also point Qt at a font directory, otherwise text renders as
@@ -279,6 +287,7 @@ space_analyzer/
     export.py               CSV and JSON writers, with formula-injection guards
     history.py              scan snapshots and the delta between two of them
     watches.py              watched folders, budgets and measurement
+    startup.py              sign-in entry inventory and reversible toggles
     ui/
         app.py              run() entry point
         state.py            shared Qt state
@@ -290,7 +299,7 @@ space_analyzer/
         main_window.py      rail navigation and status bar
         dialogs.py          confirm(), show_reports() and ask_save_path()
         page_logic.py       pure rules behind the pages
-        pages/              the six pages
+        pages/              the seven pages
 tests/                      unittest suite, one file per module
 docs/                       documentation
 assets/                     screenshots used in this README
@@ -318,7 +327,6 @@ web dashboard.** That decision drives every visual choice.
 Listed here rather than buried, because a tool that deletes files should be
 honest about what it does not do.
 
-- **No export.** The figures cannot be saved to CSV or JSON yet.
 - **Fixed drives only.** Removable and network drives are excluded on purpose,
   because the cleanup rules assume Windows-managed locations.
 - **Windows 10/11 only.** Older versions lack the commands and APIs used.

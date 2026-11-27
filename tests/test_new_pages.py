@@ -74,6 +74,14 @@ class AppsPageTests(PageTestBase):
         ])
         self.assertEqual(len(page._shown), 2)
 
+    def test_opening_the_page_lists_apps_automatically(self) -> None:
+        page = self._page([])
+        page._start_listing = mock.Mock()
+        page.show()
+        self.app.processEvents()
+        page.close()
+        page._start_listing.assert_called_once_with()
+
     def test_a_refused_app_is_not_uninstallable(self) -> None:
         page = self._page([self._app("Bad", uninstall="cmd.exe /c del")])
         self.assertEqual(len(page._shown), 1)
@@ -132,6 +140,58 @@ class AppsPageTests(PageTestBase):
             self.assertTrue(payload["apps"][0]["can_uninstall"])
 
 
+class StartupPageTests(PageTestBase):
+    """The Startup page lists entries and gates all-users changes."""
+
+    def _entry(self, *, enabled: bool = True, requires_admin: bool = False):
+        from space_analyzer.startup import StartupEntry
+
+        return StartupEntry(
+            name="Example App",
+            command=r"C:\Apps\example.exe --start",
+            source="Registry • Current user • Run (64-bit)",
+            enabled=enabled,
+            location=r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+            requires_admin=requires_admin,
+        )
+
+    def _page(self, entries):
+        from space_analyzer.ui.pages.startup_page import StartupPage
+
+        page = StartupPage(self.state)
+        self.addCleanup(page.close)
+        page._entries = list(entries)
+        page._refresh()
+        return page
+
+    def test_entries_are_listed_and_filter_by_command(self) -> None:
+        page = self._page([self._entry(), self._entry(enabled=False)])
+        self.assertEqual(page._table.rowCount(), 2)
+        page._find.setText("example.exe")
+        self.assertEqual(len(page._shown), 2)
+        page._find.setText("missing.exe")
+        self.assertEqual(len(page._shown), 0)
+
+    def test_listing_does_not_preselect_a_startup_entry(self) -> None:
+        page = self._page([self._entry()])
+        self.assertEqual(page._table.selectionModel().selectedRows(), [])
+
+    def test_all_users_change_requires_administrator(self) -> None:
+        page = self._page([self._entry(requires_admin=True)])
+        page._table.selectRow(0)
+        page._on_selection_changed()
+        self.assertFalse(page._toggle_button.isEnabled())
+        self.assertIn("REQUIRES ADMIN", page._status.text())
+
+    def test_opening_the_page_lists_entries_automatically(self) -> None:
+        page = self._page([])
+        page._start_listing = mock.Mock()
+        page.show()
+        self.app.processEvents()
+        page.close()
+        page._start_listing.assert_called_once_with()
+
+
 class WatchPageTests(PageTestBase):
     """The page lists watches, their budgets, and the change view."""
 
@@ -182,9 +242,19 @@ class WatchPageTests(PageTestBase):
         page._update_buttons()
         self.assertFalse(page._remove_button.isEnabled())
 
+    def test_check_now_requires_at_least_one_watch(self) -> None:
+        empty_page = self._page([])
+        self.assertFalse(empty_page._check_button.isEnabled())
+
+        page = self._page([self._watch(r"C:\A")])
+        self.assertTrue(page._check_button.isEnabled())
+
     def test_delta_view_has_no_rows_without_history(self) -> None:
         page = self._page([], drives=("C:\\",))
-        page._refresh_delta()
+        # A developer's real scan history must not affect this empty-history test.
+        with mock.patch("space_analyzer.ui.pages.watch_page.history.previous_for", return_value=None):
+            with mock.patch("space_analyzer.ui.pages.watch_page.history.latest_for", return_value=None):
+                page._refresh_delta()
         self.assertEqual(page._delta_table.rowCount(), 0)
 
     def test_delta_rows_flatten_change_by_magnitude(self) -> None:

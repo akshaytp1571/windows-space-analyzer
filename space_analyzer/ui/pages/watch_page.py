@@ -336,7 +336,8 @@ class WatchPage(QWidget):
         self._read_over.set_value(str(len(over)), "folders", "above their budget")
 
     def _update_buttons(self) -> None:
-        """Enable Remove only when a watch is selected."""
+        """Enable actions only when their required watch data is available."""
+        self._check_button.setEnabled(bool(self._watches) and not self._busy)
         self._remove_button.setEnabled(self._selected_watch() is not None and not self._busy)
 
     def _selected_watch(self) -> watches.Watch | None:
@@ -422,7 +423,6 @@ class WatchPage(QWidget):
     def _on_finished(self) -> None:
         """Re-enable the buttons once the worker has stopped."""
         self._busy = False
-        self._check_button.setEnabled(True)
         self._update_buttons()
 
     # ------------------------------------------------------------------ history

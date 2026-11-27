@@ -61,7 +61,7 @@ class UiSmokeTest(unittest.TestCase):
         titles = [navigation.item(row).text() for row in range(navigation.count())]
         self.assertEqual(
             titles,
-            ["Overview", "Suggestions", "Large files", "Duplicates", "Apps", "Watch"],
+            ["Overview", "Suggestions", "Large files", "Duplicates", "Apps", "Watch", "Startup"],
         )
 
     def test_every_rail_entry_opens_a_page(self) -> None:
@@ -119,6 +119,18 @@ class UiSmokeTest(unittest.TestCase):
 
         self.assertTrue(callable(dialogs.confirm))
         self.assertTrue(callable(dialogs.show_reports))
+
+    def test_show_reports_builds_dialog_without_blocking(self) -> None:
+        from unittest import mock
+
+        from PySide6.QtWidgets import QDialog
+
+        from space_analyzer.ui import dialogs
+
+        with mock.patch.object(QDialog, "exec", return_value=0) as exec_dialog:
+            dialogs.show_reports(None, "Cleanup result", [])
+
+        exec_dialog.assert_called_once()
 
     def test_app_icon_has_every_size(self) -> None:
         from space_analyzer.ui import icons

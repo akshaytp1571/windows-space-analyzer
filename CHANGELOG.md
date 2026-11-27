@@ -5,6 +5,35 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] — 2026-11-27
+
+### Fixed
+
+- The Startup page now lists the shared current-user Run/RunOnce registry entries
+  once instead of once per requested registry view.
+- Startup folders no longer show `desktop.ini` folder metadata as a program.
+
+## [1.2.0] — 2026-11-27
+
+### Added
+
+- **Startup page.** Lists supported `Run` and `RunOnce` registry entries and
+  Startup-folder files. Entries can be reversibly disabled or restored for the
+  next sign-in; all-users changes require administrator rights.
+- **Apps inventory on first open.** The Apps page now lists installed software
+  automatically when opened, with filtering and publisher uninstallation.
+
+### Fixed
+
+- Fixed a cleanup report dialog crash after files were successfully moved to the
+  Recycle Bin. The failure occurred while rendering the success icon, making a
+  successful move appear to have failed.
+- Hardened Startup-folder restores against a replaced managed folder and resolved
+  registry hives from validated scope metadata before changing values.
+- Removed duplicate Startup rows caused by reading the shared current-user
+  registry view twice, and stopped listing `desktop.ini` folder metadata as a
+  startup program.
+
 ## [1.1.1] — 2026-10-27
 
 ### Fixed
@@ -181,7 +210,9 @@ First public release.
 - Complete documentation: user guide, safety model, architecture contract and
   development guide
 
-[Unreleased]: https://github.com/akshaytp1571/windows-space-analyzer/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/akshaytp1571/windows-space-analyzer/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.2.1
+[1.2.0]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.2.0
 [1.1.1]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.1.1
 [1.1.0]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.1.0
 [1.0.1]: https://github.com/akshaytp1571/windows-space-analyzer/releases/tag/v1.0.1

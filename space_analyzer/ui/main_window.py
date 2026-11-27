@@ -26,6 +26,7 @@ from space_analyzer.ui.pages.apps_page import AppsPage
 from space_analyzer.ui.pages.overview import OverviewPage
 from space_analyzer.ui.pages.suggestions import SuggestionsPage
 from space_analyzer.ui.pages.watch_page import WatchPage
+from space_analyzer.ui.pages.startup_page import StartupPage
 from space_analyzer.ui.state import AppState
 from space_analyzer.ui.widgets import RailNav, icon_label, set_role
 
@@ -38,6 +39,7 @@ _PAGES = (
     ("Duplicates", "copy", "Identical files, grouped so you keep one copy"),
     ("Apps", "stack", "Installed software, its recorded size, and its own uninstaller"),
     ("Watch", "radar", "Folders to watch, size budgets, and what changed since last scan"),
+    ("Startup", "power", "Programs configured to run when you sign in"),
 )
 
 
@@ -91,6 +93,7 @@ class MainWindow(QMainWindow):
             DuplicatesPage(state),
             AppsPage(state),
             WatchPage(state),
+            StartupPage(state),
         ]
 
         self._rail = RailNav()

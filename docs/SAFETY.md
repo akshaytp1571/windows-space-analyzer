@@ -50,6 +50,7 @@ This is the part most such documents gloss over. Be clear about it:
 | Delete restore points | No — takes no path |
 | Remove `Windows.old` | No — uses the stricter `validate_windows_old` instead |
 | Uninstalling an app | No — launches a program, and is checked by `apps.uninstall_problem` instead |
+| Disabling/restoring a Startup entry | No — moves a startup-folder file or registry value reversibly, with the checks described below |
 
 The three operations that take no path have nothing for a path validator to check;
 they are protected differently, described in the next section. `Windows.old` does
@@ -98,6 +99,32 @@ Two details that matter more than they look:
 The app never deletes an application's files itself. The uninstaller does that,
 shows its own prompts, and reports its own errors. The confirmation dialog shows
 the exact registered command before anything starts.
+
+## Reversible Startup-entry management
+
+The Startup page changes whether Windows sees a sign-in entry. It is a narrow
+exception to the cleanup path gate: it does not delete the referenced program or
+file, and does not execute the registered command. Disabling a registry entry
+moves its original string value and registry type under the app-owned
+`Software\WindowsSpaceAnalyzer\DisabledStartup` branch in the same hive and
+registry view. Re-enabling it restores the value to its source Run or RunOnce key.
+Disabling a Startup-folder item moves the original file into the app-owned
+`WindowsSpaceAnalyzer Disabled` subfolder; re-enabling moves it back with its
+original filename. These changes take effect at a later sign-in and do not stop
+an already-running process.
+
+The supported sources are HKCU/HKLM `Run` and `RunOnce` string values, plus
+regular files directly within the current-user and all-users Startup folders.
+HKCU's registry area is shared and is inspected once. On 64-bit Windows, both
+all-users registry views are inspected. Changing an all-users entry requires
+administrator rights. The manager refuses stale registry values,
+unrecognized registry locations, name collisions, links/reparse points, and
+Startup-folder files or destinations outside the exact configured Startup or
+app-managed disabled folder. It does not manage services, scheduled tasks, or
+other startup mechanisms. It is not a process manager or application uninstaller.
+
+This exception does not weaken cleanup validation: every cleanup path deletion
+still passes through `cleaner.delete_to_recycle` and `safety.validate_target`.
 
 ## How the permanent actions are protected
 

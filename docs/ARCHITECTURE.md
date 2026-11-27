@@ -18,7 +18,7 @@ run its tests on Linux too, so Windows-only code is guarded.
 1. Every path-bearing deletion goes through `cleaner.py`, which calls `safety.validate_target()` for each path before touching it. Only `cleaner.py` and `recycle.py` may delete anything. **Scope:** this covers `DELETE_PATHS` and `CLEAN_UPDATE_CACHE`, which are the only actions that carry paths. The four pathless actions (`EMPTY_RECYCLE_BIN`, `DISABLE_HIBERNATION`, `DELETE_RESTORE_POINTS`, `CLEAN_WINDOWS_OLD`) never call `validate_target`; they are bounded by rule 7 plus a fixed argument list and a scope derived from `system.system_drive()` rather than from item data. `docs/SAFETY.md` states this to users.
 2. User-selected deletions go to the Recycle Bin via send2trash. Space is only freed after the bin is emptied, and the UI says so.
 3. Permanent deletion or Windows-managed cleanup is used only for system items, and each such item lists it in `CleanupItem.warnings`.
-4. Never follow symlinks, junctions or other reparse points while walking or deleting. Six independent layers enforce this: `system.is_link`, `validate_target` check 5, `system.norm` resolving paths before containment tests, `scanner._skip_reason`, `recycle._is_real_dir`, and `follow_symlinks=False` throughout `duplicates` and the rules. **Known gap:** there is no re-check between validation and the `send2trash` call, so a narrow TOCTOU window exists.
+4. Never follow symlinks, junctions or other reparse points while walking or deleting. Six independent layers enforce this: `system.is_link`, `validate_target` check 5, `system.norm` resolving paths before containment tests, `scanner._skip_reason`, `recycle._is_real_dir`, and `follow_symlinks=False` throughout `duplicates` and the rules. `cleaner.delete_to_recycle` validates each path while measuring it and again immediately before sending it to the Recycle Bin. A narrow TOCTOU window remains between that final check and the `send2trash` call.
 5. Protected system locations (see `system.protected_roots()`) are refused unless they lie inside `system.system_allowlist()`.
 6. Nothing is pre-selected unless `risk == Risk.SAFE` and `requires_admin` is False. Admin-only items are never pre-selected, even when the app runs as administrator.
 7. Admin-only actions never run without admin rights. The UI disables them and shows the note.
@@ -26,7 +26,7 @@ run its tests on Linux too, so Windows-only code is guarded.
 9. Actions other than recycling (`CLEAN_WINDOWS_OLD`, `DELETE_RESTORE_POINTS`, `DISABLE_HIBERNATION`, `EMPTY_RECYCLE_BIN`) are permanent. The UI must confirm them with `destructive=True` and say so in the confirmation text. **This is a UI convention, not an engine guarantee:** `cleaner.perform` has no `destructive` parameter and cannot tell whether a confirmation happened. Any new caller of `perform` must supply its own confirmation.
 10. A folder that sits directly under a drive root, the user profile folder, or a well-known user folder (Desktop, Documents, Downloads, Pictures, Videos, Music, OneDrive) can never be a deletion target. Files inside those folders can be. `validate_target` enforces this. The rule applies to every path passed to `delete_to_recycle` or `safety.validate_target`. `oldwin.windows_old` is removed by `cleanmgr` and never passes through those functions.
 11. Folder-children items are only created for explicitly known locations (see the temp rules below). A misconfigured environment variable must never widen what gets deleted. **Enforced for `temp.user` and `temp.system` only**, which guard with `_inside()` against `%LOCALAPPDATA%` and the Windows directory. Five other families read their base folder from the environment without that guard (browser and thumbnail caches from `%LOCALAPPDATA%`, WER reports from `%ProgramData%`, logs and update cache from the Windows directory); they are bounded by `allowed_roots` and the protected-path check instead.
-12. No recursive or in-place deletion. Never call `shutil.rmtree`, `os.rmdir`, `os.remove` or `os.unlink` on user or system content. Content leaves the disk only through `recycle.send_to_recycle_bin` (called from `cleaner`) and the named system commands (`cleanmgr`, `vssadmin`, `powercfg`, and `recycle.empty_recycle_bin`). A Recycle Bin move stays on the same drive, so it does not copy or delete the contents of junction targets.
+12. No recursive or in-place cleanup deletion. Never call `shutil.rmtree`, `os.rmdir`, `os.remove` or `os.unlink` on user or system content. Cleanup content leaves its original location only through `recycle.send_to_recycle_bin` (called from `cleaner`) and the named system commands (`cleanmgr`, `vssadmin`, `powercfg`, and `recycle.empty_recycle_bin`). The separate Startup manager may reversibly move only a supported entry file between an exact Startup folder and its app-owned disabled subfolder, as scoped in `docs/SAFETY.md` and `CONTRIBUTING.md`. A Recycle Bin move stays on the same drive, so it does not copy or delete the contents of junction targets.
 
 ## Module map and owners
 
@@ -42,6 +42,7 @@ run its tests on Linux too, so Windows-only code is guarded.
 | space_analyzer/cleaner.py | B1 | delete_to_recycle and perform (dispatch by ActionKind) |
 | space_analyzer/analyzer.py | B2 | build_suggestions (rules, measuring, sorting) |
 | space_analyzer/rules.py | B2 | Rule implementations used by analyzer |
+| space_analyzer/startup.py | B | Startup registry and folder inventory; reversible enable/disable |
 | space_analyzer/ui/state.py | C1 | AppState (shared Qt state) |
 | space_analyzer/ui/workers.py | C1 | Worker thread wrapper |
 | space_analyzer/ui/theme.py | C1 | Colors, labels, stylesheet |
@@ -52,6 +53,9 @@ run its tests on Linux too, so Windows-only code is guarded.
 | space_analyzer/ui/pages/suggestions.py | C3 | Suggestions list and cleanup flow |
 | space_analyzer/ui/pages/large_files.py | C4 | Large files list and Recycle Bin move |
 | space_analyzer/ui/pages/duplicates.py | C4 | Duplicate groups and Recycle Bin move |
+| space_analyzer/ui/pages/apps_page.py | C4 | Installed applications and publisher uninstall flow |
+| space_analyzer/ui/pages/watch_page.py | C4 | Watched folders and scan history |
+| space_analyzer/ui/pages/startup_page.py | C4 | Startup inventory and reversible sign-in toggles |
 | main.py | C1 | Launcher: `from space_analyzer.ui.app import run` |
 | requirements.txt, build_exe.bat, run_app.bat, README.md, .gitignore | D | Packaging and docs. The exe must not request admin at launch, so no --uac-admin. The app runs as a normal user and offers Restart as administrator. |
 | tests/test_*.py | each owner tests their own modules | unittest based |
@@ -103,6 +107,10 @@ The scanner imports only models and util. It does its own reparse-point check, s
   - `largest_files` holds the top `top_files` files by size, largest first.
   - `progress` is throttled to at most 4 calls per second. `cancel` is checked between directories; on cancel return partial results with `cancelled=True`.
 - `measure_path(path: str, *, cancel: threading.Event | None = None) -> tuple[int, int]`. Returns (bytes, file_count). A file gives its own size. A directory is walked recursively. Links are not followed. Missing paths give (0, 0). Errors are ignored.
+
+### startup.py (B)
+- `list_entries() -> list[StartupEntry]`: Lists string values in HKCU/HKLM Run and RunOnce keys. HKCU is shared and read once; on 64-bit Windows the redirected HKLM keys are read from both registry views. It also lists regular files directly in the current-user and all-users Startup folders, except `desktop.ini` metadata. Unsupported registry value types, folders, and reparse-point entries are omitted.
+- `set_enabled(entry: StartupEntry, enabled: bool) -> str | None`: Reversibly moves a registry value to or from the app-owned disabled-startup key, or a Startup-folder file to or from its app-owned disabled subfolder. It preserves registry data/type and original filenames, refuses stale entries and destination collisions, and rejects links/reparse points for folder operations. All-users changes require administrator rights. It does not run the command, stop a running process, or remove the target program.
 
 ### duplicates.py (A)
 - `find_duplicates(root: str, *, min_size: int = 1_048_576, max_groups: int = 500, progress: Callable[[str], None] | None = None, cancel: threading.Event | None = None) -> list[DuplicateGroup]`
@@ -181,12 +189,13 @@ Impact text must be plain English and must say what the user loses. Required wor
 - `ui/workers.py` (C1): `Worker(QThread)` with signals `progressed(object)`, `succeeded(object)`, `errored(str)`. Constructor `Worker(func, *args, **kwargs)`. The worker passes `progress=` and `cancel=` keyword arguments only when `func` accepts them (checked with inspect). Method `cancel()`.
 - `ui/theme.py` (C1): `RISK_LABEL: dict[Risk, str]` ("Safe", "Low risk", "Advanced", "Info"), `RISK_COLOR: dict[Risk, str]`, `apply_theme(app)`.
 - `ui/app.py` (C1): `run() -> int`. `main.py` calls it. run() applies the theme, creates `AppState(admin=system.is_admin())`, and passes it to `MainWindow(state)`.
-- `ui/main_window.py` (C2): `MainWindow(state: AppState, parent=None)`, a QMainWindow. `app.run()` constructs it as `MainWindow(state)`. Navigation pages Overview, Suggestions, Large files, Duplicates. Status bar shows admin status and an "Restart as administrator" button.
+- `ui/main_window.py` (C2): `MainWindow(state: AppState, parent=None)`, a QMainWindow. `app.run()` constructs it as `MainWindow(state)`. Navigation pages Overview, Suggestions, Large files, Duplicates, Apps, Watch, and Startup. Status bar shows admin status and an "Restart as administrator" button.
 - `ui/pages/overview.py` (C2): `OverviewPage(state: AppState, parent=None)`. Scans all fixed drives with one Worker (`scanner.scan` per drive). Shows drive usage bars and an expandable folder tree built from `root_node` (largest first) for the selected drive, with an Open in Explorer action. Shows "Not accounted for" = used - total_size. Nodes with an empty path (the summary row) are shown but cannot be opened. The scanner progress callback receives `ScanProgress` objects, so convert them to text before updating the status bar.
 - `ui/dialogs.py` (C3): `confirm(parent, title: str, text: str, details: list[str] | None = None, *, destructive: bool = False) -> bool` and `show_reports(parent, title: str, reports: list[ActionReport]) -> None`.
 - `ui/pages/suggestions.py` (C3): `SuggestionsPage(state: AppState, parent=None)`. Analyze button runs `analyzer.build_suggestions` in a Worker. Tree grouped by category with checkboxes. Shows risk badge, size, impact text, note. Items with `requires_admin and not state.admin` cannot be checked. Items whose action is NONE have no checkbox. Sizes are shown with `format_bytes(item.size_bytes if item.size_known else None)`. Clean button confirms, then runs `cleaner.perform` for each item (EMPTY_RECYCLE_BIN items always run last), then shows reports. If anything went to the Recycle Bin, it offers to empty the bin. The confirmation lists every selected item with its size and warnings, and passes `destructive=True` when any selected item uses EMPTY_RECYCLE_BIN, DISABLE_HIBERNATION, DELETE_RESTORE_POINTS or CLEAN_WINDOWS_OLD. The EMPTY_RECYCLE_BIN confirmation must say: "This permanently deletes everything in the Recycle Bin, including files you put there yourself."
 - `ui/pages/large_files.py` (C4): `LargeFilesPage(state: AppState, parent=None)`. Uses `state.scans[drive].largest_files`, hides `system.is_protected_path` entries, and has a minimum-size filter. Files under any `AppData` folder add this warning to the confirmation: "Some apps keep data here. Deleting it can reset those apps." Moves selected files with `cleaner.delete_to_recycle(paths, allowed_roots=[drive_root])` in a Worker. Opens the folder with `system.open_in_explorer`. A drive with no scan shows a message that says to run a scan on the Overview page first.
 - `ui/pages/duplicates.py` (C4): `DuplicatesPage(state: AppState, parent=None)`. A drive combo box (default: system drive) selects the root. Runs `duplicates.find_duplicates` in a Worker with a Cancel button, and warns that a whole-drive search can take several minutes. Groups show size and reclaimable space. "Keep oldest" checks every copy except paths[0]. The UI must never allow every copy in one group to be checked: if a click would check the last unchecked copy, refuse it and show a message. Moves selected copies to the Recycle Bin with `cleaner.delete_to_recycle`.
+- `ui/pages/startup_page.py` (C4): `StartupPage(state: AppState, parent=None)`. Loads `startup.list_entries` the first time the page opens, filters the supported sign-in entries, shows the selected command/source, and confirms each change. Runs `startup.set_enabled` in a Worker. Changes affect a future sign-in, never stop running processes, and disable controls for all-users entries unless `state.admin` is true.
 
 ## Conventions
 
@@ -206,6 +215,7 @@ Impact text must be plain English and must say what the user loses. Required wor
 1. Overview: `scanner.scan` per fixed drive, then `AppState.set_scan`.
 2. Suggestions: `analyzer.build_suggestions`, then `AppState.set_suggestions`. Then `cleaner.perform` for each selected item, then `show_reports`.
 3. Large files and duplicates: `cleaner.delete_to_recycle(paths, allowed_roots=[drive_root])`. Protected paths are refused by `safety`.
+4. Startup: `startup.list_entries` reads the supported registry and Startup-folder locations. After confirmation, `startup.set_enabled` moves the exact registry value or Startup-folder entry into its app-owned disabled location, or restores it. No cleanup target or application command is executed.
 
 ## Addenda (v1.1, binding)
 

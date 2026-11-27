@@ -48,7 +48,7 @@ _PUBLISHER_COLUMN = 1
 _VERSION_COLUMN = 2
 _SIZE_COLUMN = 3
 _SCOPE_COLUMN = 4
-_IDLE_HINT = "Not listed yet — click List apps to read what is installed."
+_IDLE_HINT = "Not listed yet — open Apps or click List apps to read what is installed."
 _NO_MATCH = "No app matches that filter."
 
 
@@ -73,6 +73,7 @@ class AppsPage(QWidget):
         self._state = state
         self._worker: Worker | None = None
         self._busy = False
+        self._has_loaded = False
         self._apps: list[appmod.InstalledApp] = []
         self._shown: list[appmod.InstalledApp] = []
 
@@ -137,6 +138,13 @@ class AppsPage(QWidget):
         self._on_admin_changed()
         self._state.admin_changed.connect(self._on_admin_changed)
         self._refresh()
+
+    def showEvent(self, event: object) -> None:
+        """Load the inventory the first time the user opens this page."""
+        super().showEvent(event)
+        if not self._has_loaded:
+            self._has_loaded = True
+            self._start_listing()
 
     def shutdown(self) -> None:
         """Wait briefly for a running listing thread to stop."""
@@ -241,6 +249,7 @@ class AppsPage(QWidget):
         worker.errored.connect(self._on_failed)
         worker.finished.connect(self._on_finished)
         self._worker = worker
+        self._has_loaded = True
         worker.start()
 
     def _on_progress(self, message: object) -> None:
@@ -347,7 +356,7 @@ class AppsPage(QWidget):
     def _update_reads(self) -> None:
         """Refresh the three readouts and the size caveat."""
         if not self._apps:
-            self._read_count.set_value("—", "", "click List apps")
+            self._read_count.set_value("—", "", "open Apps or click List apps")
             self._read_total.set_value("—", "", "")
             self._read_uninstall.set_value("—", "", "")
             self._caveat.clear()

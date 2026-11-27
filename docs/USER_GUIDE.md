@@ -21,7 +21,7 @@ as an administrator. Administrator rights unlock a few extra cleanup items; the
 app never asks for them on its own. If you want them, use **Restart as
 administrator** in the bottom-right corner.
 
-## The six pages
+## The seven pages
 
 ### Overview — what is using the space
 
@@ -164,17 +164,44 @@ scan is not recorded, because a partial result would look like folders shrank. T
 file is written atomically, so a crash during a save cannot corrupt it; a corrupt
 file is treated as empty rather than stopping the app.
 
+### Startup — programs configured for sign-in
+
+Open **Startup** to list supported Windows sign-in entries. The list covers
+string values in the current-user and all-users `Run` and `RunOnce` registry
+keys, plus regular files directly in the current-user and all-users Startup
+folders. On 64-bit Windows, all-users registry entries are read from both the
+32-bit and 64-bit views. The current-user registry area is shared between those
+views, so it is listed once. `desktop.ini` folder metadata is not shown as a
+startup program.
+Use the filter box to search by program name, command, or source.
+
+Select a row to inspect its command and source. Click **Disable at sign-in** and
+confirm to stop Windows from using that entry at a future sign-in. Select a
+disabled row and click **Enable at sign-in** to restore it. Registry values are
+preserved under Windows Space Analyzer's disabled-startup registry location;
+Startup-folder files are moved into its disabled subfolder and returned to their
+original filename when re-enabled. The app does not delete the program or file
+that the entry points to.
+
+These changes apply the next time Windows processes startup entries at sign-in.
+They do **not** stop a program that is already running; close it yourself if you
+want it stopped now. Changing an all-users registry or Startup-folder entry
+requires running Windows Space Analyzer as administrator. Current-user entries
+can be changed as a standard user.
+
+Startup only covers the registry keys and folder locations listed above. It does
+not list or control Windows services, scheduled tasks, or programs started by
+other mechanisms. The page toggles sign-in entries; it is not a process manager
+or an uninstaller.
+
 ### Exporting a report
 
-Five things can be exported, each as CSV or JSON:
+Two lists can be exported as CSV or JSON:
 
 | What | Where | Format follows |
 |---|---|---|
-| The file list, as filtered | Large files → **Export list** | the extension you choose |
-| The app list | Apps → **Export list** | the extension you choose |
-| Duplicate groups | Duplicates | the extension you choose |
-| Cleanup suggestions | Suggestions | the extension you choose |
-| Cleanup results | the report dialog after an action | the extension you choose |
+| The file list currently shown | Large files → **Export list** | the extension you choose |
+| The installed-app list currently shown | Apps → **Export list** | the extension you choose |
 
 CSV files open directly in a spreadsheet. Two details matter:
 
@@ -338,11 +365,18 @@ Only fixed drives are scanned. Removable and network drives are excluded on
 purpose, because cleanup rules assume Windows-managed locations.
 
 **Where does it store my data?**
-Nowhere. There is no settings file, no telemetry, no network access, and no
-account. Closing the app forgets everything it learned.
+The app stores scan history and watched folders locally in
+`%LOCALAPPDATA%\WindowsSpaceAnalyzer` (`scan-history.json` and `watches.json`).
+History contains aggregate scan figures and the largest folders, not the full
+file listing; watched folders store the paths and optional budgets you chose.
+Startup entries you disable remain in the app-managed registry location or
+disabled Startup subfolder until restored. There is no telemetry, network access,
+or account.
 
 **Can I get the numbers as a file?**
-Not currently. This is a known gap; see the open issues.
+Yes. Use **Export list** on the Large files or Apps page. The export contains
+the rows currently shown and the format follows the extension you choose in the
+save dialog.
 
 ## Keyboard and mouse
 
@@ -411,5 +445,5 @@ usually reduces the figure.
 
 ### How do I know which version I am running?
 
-The window title shows it: `Windows Space Analyzer 1.0.1`. The log file records it
-too.
+The window title shows the version, for example `Windows Space Analyzer 1.2.1`
+for this source release. The log file records it too.
