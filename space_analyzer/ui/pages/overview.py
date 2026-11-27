@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
+    QStackedWidget,
     QSizePolicy,
     QTreeWidget,
     QTreeWidgetItem,
@@ -27,6 +28,8 @@ from space_analyzer import history, scanner, system, util
 from space_analyzer.models import DriveInfo, ScanNode, ScanProgress, ScanResult
 from space_analyzer.ui import icons, theme
 from space_analyzer.ui.state import AppState
+from space_analyzer.ui.treemap import TreemapWidget
+from space_analyzer.ui.treemap_layout import TreemapEntry
 from space_analyzer.ui.widgets import (
     EmptyState,
     LegendRow,
@@ -83,11 +86,12 @@ def _progress_text(message: object) -> str:
     )
 
 
-def _shorten(path: str) -> str:
+def _shorten(path: str, limit: int = _PATH_LIMIT) -> str:
     """Keep the end of a long path so the status line stays a readable width."""
-    if len(path) <= _PATH_LIMIT:
+    limit = max(2, limit)
+    if len(path) <= limit:
         return path
-    return "…" + path[-(_PATH_LIMIT - 1):]
+    return "…" + path[-(limit - 1):]
 
 
 def _node_of(item: QTreeWidgetItem | None) -> ScanNode | None:
@@ -138,6 +142,9 @@ class OverviewPage(QWidget):
         self._worker: Worker | None = None
         self._cancel_requested = False
         self._share_base = 0
+        self._has_scan = False
+        self._folder_view = "tree"
+        self._treemap_stack: list[ScanNode] = []
 
         self._scan_button = QPushButton("Scan all drives")
         self._scan_button.setIcon(icons.icon("radar", "#10130a", 15))
@@ -176,6 +183,24 @@ class OverviewPage(QWidget):
         self._errors_label.setWordWrap(True)
         self._errors_label.setVisible(False)
 
+        self._tree_view_button = self._view_button("Tree")
+        self._tree_view_button.clicked.connect(
+            lambda _checked=False: self._set_folder_view("tree")
+        )
+        self._map_view_button = self._view_button("Treemap")
+        self._map_view_button.clicked.connect(
+            lambda _checked=False: self._set_folder_view("treemap")
+        )
+        self._up_button = QPushButton("Up")
+        self._up_button.setProperty("ghost", "true")
+        self._up_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._up_button.setEnabled(False)
+        self._up_button.clicked.connect(self._treemap_up)
+        self._enter_button = QPushButton("Enter")
+        self._enter_button.setProperty("ghost", "true")
+        self._enter_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._enter_button.setEnabled(False)
+        self._enter_button.clicked.connect(self._enter_selected_tile)
         self._open_button = QPushButton("Open")
         self._open_button.setIcon(icons.icon("arrow", theme.TEXT_MUTED, 14))
         self._open_button.setProperty("ghost", "true")
@@ -183,11 +208,28 @@ class OverviewPage(QWidget):
         self._open_button.setEnabled(False)
         self._open_button.clicked.connect(self._open_selected)
         self._tree = self._build_tree()
+        self._treemap = TreemapWidget()
+        self._treemap.selection_changed.connect(self._on_treemap_selection)
+        self._treemap.activated.connect(self._enter_treemap_entry)
+        self._treemap.back_requested.connect(self._treemap_up)
+        self._map_location = set_role(QLabel(), "muted")
+        self._map_location.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self._map_location.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
+        self._map_location.setVisible(False)
         self._empty = EmptyState(
             "NO SCAN YET",
             "Run a scan to measure what uses the space on this drive.",
             glyph="radar",
         )
+        self._folder_stack = QStackedWidget()
+        self._folder_stack.addWidget(self._empty)
+        self._folder_stack.addWidget(self._tree)
+        self._folder_stack.addWidget(self._treemap)
+        self._folder_stack.setMinimumHeight(230)
 
         self._build_layout()
         self._drive_combo.currentIndexChanged.connect(self._refresh)
@@ -224,6 +266,109 @@ class OverviewPage(QWidget):
         tree.itemExpanded.connect(self._on_item_expanded)
         tree.currentItemChanged.connect(self._update_open_button)
         return tree
+
+    def _view_button(self, label: str) -> QPushButton:
+        """Create a compact, checkable folder-view selector."""
+        button = QPushButton(label)
+        button.setCheckable(True)
+        button.setProperty("ghost", "true")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        return button
+
+    def _style_view_buttons(self) -> None:
+        """Highlight the active folder view with the page's primary button style."""
+        for button in (self._tree_view_button, self._map_view_button):
+            if button.isChecked():
+                button.setProperty("ghost", None)
+                theme.mark_primary(button)
+            else:
+                button.setProperty("primary", None)
+                theme.mark_ghost(button)
+
+    def _set_folder_view(self, view: str) -> None:
+        """Switch between the precise tree and the proportional treemap."""
+        if view not in {"tree", "treemap"}:
+            return
+        self._folder_view = view
+        self._tree_view_button.setChecked(view == "tree")
+        self._map_view_button.setChecked(view == "treemap")
+        self._style_view_buttons()
+        self._sync_folder_view()
+
+    def _sync_folder_view(self) -> None:
+        """Choose the visible folder view and keep its controls and caption in sync."""
+        is_map = self._folder_view == "treemap"
+        self._map_location.setVisible(self._has_scan and is_map)
+        self._up_button.setVisible(is_map)
+        self._enter_button.setVisible(is_map)
+        if is_map:
+            self._folder_panel.header().set_caption(
+                "scanned data only — select a folder, then double-click or press Enter to browse"
+            )
+        else:
+            self._folder_panel.header().set_caption(
+                "largest first — expand a folder to see inside"
+            )
+
+        if not self._has_scan:
+            self._folder_stack.setCurrentWidget(self._empty)
+        elif is_map:
+            self._folder_stack.setCurrentWidget(self._treemap)
+        elif self._tree.topLevelItemCount():
+            self._folder_stack.setCurrentWidget(self._tree)
+        else:
+            self._empty.set_text("NOTHING TO SHOW", "This drive reported no readable folders.")
+            self._folder_stack.setCurrentWidget(self._empty)
+        self._update_open_button()
+        self._update_treemap_controls()
+
+    def _update_map_location(self) -> None:
+        """Show the current treemap folder without truncating its tooltip path."""
+        if not self._treemap_stack:
+            self._map_location.clear()
+            self._map_location.setToolTip("")
+            return
+        node = self._treemap_stack[-1]
+        path = node.path or node.name
+        self._map_location.setText(f"BROWSING  {_shorten(path, 110)}")
+        self._map_location.setToolTip(path)
+
+    def _update_treemap_controls(self) -> None:
+        """Enable Up and Enter only where the current treemap state permits them."""
+        self._up_button.setEnabled(len(self._treemap_stack) > 1)
+        entry = self._treemap.selected_entry
+        self._enter_button.setEnabled(entry is not None and bool(entry.path))
+
+    def _on_treemap_selection(self, entry: object) -> None:
+        """Refresh the Open and drill controls after a tile is selected."""
+        self._update_open_button()
+        self._update_treemap_controls()
+
+    def _enter_selected_tile(self) -> None:
+        """Drill into the currently selected real folder tile."""
+        entry = self._treemap.selected_entry
+        if entry is not None:
+            self._enter_treemap_entry(entry)
+
+    def _enter_treemap_entry(self, entry: object) -> None:
+        """Drill into a real folder tile; summary and residual tiles have no target."""
+        if not isinstance(entry, TreemapEntry) or not entry.path or entry.node is None:
+            return
+        self._treemap_stack.append(entry.node)
+        self._treemap.set_node(entry.node)
+        self._update_map_location()
+        self._update_open_button()
+        self._update_treemap_controls()
+
+    def _treemap_up(self) -> None:
+        """Return to the parent treemap folder, if one is available."""
+        if len(self._treemap_stack) <= 1:
+            return
+        self._treemap_stack.pop()
+        self._treemap.set_node(self._treemap_stack[-1])
+        self._update_map_location()
+        self._update_open_button()
+        self._update_treemap_controls()
 
     def _build_layout(self) -> None:
         """Arrange the header, the action row, the drive panel and the folder panel."""
@@ -290,14 +435,23 @@ class OverviewPage(QWidget):
             caption="largest first — expand a folder to see inside",
             margins=(12, 10, 12, 10),
         )
-        folder_panel.header().add_action(self._open_button)
-        folder_panel.add(self._empty, 1)
-        folder_panel.add(self._tree, 1)
-        # A floor keeps the tree at a usable height. Without it the layout takes the
-        # whole shortfall out of this panel, so the tree shows a few rows while the
-        # page scrollbar is also present.
+        self._folder_panel = folder_panel
+        for action in (
+            self._tree_view_button,
+            self._map_view_button,
+            self._up_button,
+            self._enter_button,
+            self._open_button,
+        ):
+            folder_panel.header().add_action(action)
+        folder_panel.add(self._map_location)
+        folder_panel.add(self._folder_stack, 1)
+        # Keep either the tree or the map at a usable size; the page scrolls if the
+        # window is short rather than crushing the folder view.
         folder_panel.setMinimumHeight(300)
-        self._empty.setVisible(False)
+        self._tree_view_button.setChecked(True)
+        self._style_view_buttons()
+        self._sync_folder_view()
 
         scroll = PageScroll(spacing=13)
         layout = scroll.body()
@@ -413,6 +567,10 @@ class OverviewPage(QWidget):
 
     def _show_unscanned(self, message: str) -> None:
         """Show that the selected drive has no scan yet and clear the folder tree."""
+        self._has_scan = False
+        self._treemap_stack.clear()
+        self._treemap.set_node(None)
+        self._update_map_location()
         self._scan_label.setText(message)
         # The status line reflects what is on screen, not only what the last scan did.
         # Scans can also arrive from state (another page, or a restored session), so
@@ -423,15 +581,18 @@ class OverviewPage(QWidget):
         self._read_unread.set_value("—", "", "")
         self._errors_label.setVisible(False)
         self._tree.clear()
-        self._tree.setVisible(False)
         self._empty.set_text("NO SCAN YET", message)
-        self._empty.setVisible(True)
         self._segment.set_segments([])
         for legend in (self._legend_read, self._legend_unread, self._legend_free):
             legend.set_value("—")
+        self._sync_folder_view()
 
     def _show_scan(self, result: ScanResult, info: DriveInfo) -> None:
         """Show the scan figures for a drive and fill the folder tree with its largest folders."""
+        self._has_scan = True
+        self._treemap_stack = [result.root_node]
+        self._treemap.set_node(result.root_node)
+        self._update_map_location()
         self._share_base = info.total
         scanned_number, scanned_unit = split_bytes(result.total_size)
         self._read_scanned.set_value(
@@ -484,10 +645,9 @@ class OverviewPage(QWidget):
         for node in _ordered_children(result.root_node):
             self._tree.addTopLevelItem(self._make_item(node))
         has_rows = self._tree.topLevelItemCount() > 0
-        self._tree.setVisible(has_rows)
-        self._empty.setVisible(not has_rows)
         if not has_rows:
             self._empty.set_text("NOTHING TO SHOW", "This drive reported no readable folders.")
+        self._sync_folder_view()
 
     def _share_text(self, size: int) -> str:
         """Return a size as a share of the drive, such as '12.5%'."""
@@ -549,12 +709,21 @@ class OverviewPage(QWidget):
             item.addChild(self._make_item(child))
 
     def _update_open_button(self) -> None:
-        """Enable Open only when the selected row is a real folder."""
+        """Enable Open only when the active view has a real folder selected."""
+        if self._folder_view == "treemap":
+            entry = self._treemap.selected_entry
+            self._open_button.setEnabled(entry is not None and bool(entry.path))
+            return
         node = _node_of(self._tree.currentItem())
         self._open_button.setEnabled(node is not None and bool(node.path))
 
     def _open_selected(self) -> None:
-        """Show the selected folder in Explorer. The summary row has no path and is skipped."""
+        """Show the selected real folder in Explorer; aggregate tiles have no target."""
+        if self._folder_view == "treemap":
+            entry = self._treemap.selected_entry
+            if entry is not None and entry.path:
+                system.open_in_explorer(entry.path)
+            return
         node = _node_of(self._tree.currentItem())
         if node is not None and node.path:
             system.open_in_explorer(node.path)

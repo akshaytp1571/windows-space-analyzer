@@ -43,8 +43,26 @@ The five readings:
 *Not read* is not a failure of the app — Windows protects some locations from any
 program. It is shown separately so the numbers always add up honestly.
 
-Below that is the folder tree, largest first. Expand any folder to see inside.
-Double-click a folder, or use **Open**, to show it in Explorer.
+Below that, the **Folders** panel has two views:
+
+- **Tree** lists folders largest first. Expand a folder to see its scanned
+  subfolders, or select a real folder and use **Open** to show it in Explorer.
+- **Treemap** gives larger folders more area. Hover over a tile for its full name,
+  size, and path. Select a real folder and use the **Enter** button or double-click
+  it to browse its contents. Pressing the Enter key also browses the selected
+  folder. **Up** or Backspace returns to the parent folder.
+  **Open** shows the selected real folder in Explorer.
+
+The treemap uses the scan already in memory. It shows scanned bytes only; unread
+system areas and free space remain in the drive breakdown above. A cancelled scan
+produces a partial map, just as it produces partial readings.
+
+The scanner keeps a bounded amount of folder detail. A tile such as **N smaller
+folders** groups folders omitted from the detailed list. **Direct and deeper
+content** groups files directly in the current folder together with content below
+the scan's depth limit. These aggregate tiles have no path, so **Open** and
+**Enter** are disabled for them. Use **Tree** for the detailed list of folders
+retained by the scan, including folders too small to label on the map.
 
 ### Suggestions — what can be cleaned up
 

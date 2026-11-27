@@ -39,7 +39,7 @@ not explicitly ask it to delete.
 
 | | Page | What it shows |
 |---|---|---|
-| `01` | **Overview** | Every fixed drive: a utilisation gauge, five readings, a read/unread/free breakdown, and the folder tree largest-first. |
+| `01` | **Overview** | Every fixed drive: a utilisation gauge, five readings, a read/unread/free breakdown, and a folder tree or interactive size treemap. |
 | `02` | **Suggestions** | Sixteen cleanup candidates across seven categories, each with its size, risk level, what you lose, and whether it comes back. |
 | `03` | **Large files** | The biggest files on a drive, filterable by size and name, sortable by any column. |
 | `04` | **Duplicates** | Files with identical content, grouped, with one copy marked to keep. |
@@ -80,6 +80,15 @@ shrank between the last two scans of a drive:
 
 The file-type breakdown and the Apps and Watch pages were added in 1.1.0. The
 Startup page extends the app with reversible sign-in entry management.
+
+**Folder treemap on Overview.** Switch between **Tree** and **Treemap** to compare
+folder sizes or inspect the folder hierarchy. Select a real folder tile and use
+the **Enter** button, double-click, or press the Enter key to browse inside; **Up**
+or Backspace returns to its parent. **Open** shows the selected real folder in
+Explorer. The map uses existing scan data, so changing views does not start
+another scan. Unread system areas remain in the drive breakdown above.
+Smaller-folder summaries and **Direct and deeper content** are aggregate tiles
+with no open or browse action.
 
 **A file-type breakdown on Large files.** A stacked bar and a legend split the
 listed files by kind — video, archive, installer and so on — so you can see
