@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Callable
 
-from space_analyzer import system
+from space_analyzer import locks, system
 from space_analyzer.models import ActionFailure
 
 _BATCH_SIZE = 50
@@ -75,9 +75,36 @@ def _retry_one_by_one(batch: list[str], send: Callable[[list[str]], object],
         try:
             send([path])
         except Exception as exc:
-            failed.append(ActionFailure(path, _reason(exc)))
+            failed.append(ActionFailure(path, _failure_reason(path, exc)))
         else:
             sent.append(path)
+
+
+def _failure_reason(path: str, exc: BaseException) -> str:
+    """Keep the move error and append best-effort lock diagnostics when relevant."""
+    reason = _reason(exc)
+    if not _is_sharing_error(exc):
+        return reason
+    try:
+        users = locks.processes_using(path)
+    except Exception:
+        users = []
+    if not users:
+        return reason
+    listing = ", ".join(users[:8])
+    if len(users) > 8:
+        listing += f" and {len(users) - 8} more"
+    return f"{reason} Restart Manager lists these possible users: {listing}."
+
+
+def _is_sharing_error(exc: BaseException) -> bool:
+    """Recognize sharing and lock errors from Win32 or IFileOperation."""
+    winerror = getattr(exc, "winerror", None)
+    try:
+        code = int(winerror) & 0xFFFFFFFF if winerror is not None else None
+    except (TypeError, ValueError):
+        code = None
+    return code in {32, 33, 0x80270028} or "0x80270028" in str(exc).casefold()
 
 
 def _survey() -> tuple[int, int, int]:

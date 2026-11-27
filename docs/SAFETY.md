@@ -293,6 +293,11 @@ that list with its reason, and the rest of the operation still completes. On
 *Large files* and *Duplicates*, rows whose paths failed stay in the list so you
 can retry them.
 
+For Windows sharing and lock errors, the report may also include applications
+that Restart Manager reports as using the path. This is advisory and may not
+identify the cause. The diagnostic only reads process information; the app never
+stops or closes a process automatically.
+
 If the recycler itself raises an unexpected exception, no report is produced and
 the page shows `FAILED — <message>`. That is deliberate: swallowing it would hide
 a real problem.

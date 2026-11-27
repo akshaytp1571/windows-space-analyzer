@@ -162,8 +162,8 @@ last two scans of the chosen drive and list which folders grew, shrank, appeared
 vanished, biggest change first. If a drive has only been scanned once, the panel
 says so rather than showing an empty table.
 
-The history file stores aggregate figures and the top-level folders only — not a
-copy of your file names — and is capped at the 60 most recent scans. A cancelled
+The history file stores aggregate figures and top-level folder names — not
+individual file paths — and is capped at the 60 most recent scans. A cancelled
 scan is not recorded, because a partial result would look like folders shrank. The
 file is written atomically, so a crash during a save cannot corrupt it; a corrupt
 file is treated as empty rather than stopping the app.
@@ -378,9 +378,17 @@ disabled Startup subfolder until restored. There is no telemetry, network access
 or account.
 
 **Can I get the numbers as a file?**
-Yes. Use **Export list** on the Large files or Apps page. The export contains
-the rows currently shown and the format follows the extension you choose in the
-save dialog.
+Yes. Use **Export list** or **Export** on the relevant page to save CSV or JSON
+where you choose.
+The export contains the rows shown or the selected report data, and the format
+follows the extension you choose in the save dialog.
+
+### A file could not be moved to the Recycle Bin
+
+For Windows sharing or lock errors, the report may list applications that
+Restart Manager reports as possible users of the file. This is a best-effort clue,
+not proof that a listed app caused the failure. Close the relevant app yourself
+and retry; the analyzer never closes processes for you.
 
 ## Keyboard and mouse
 
@@ -428,6 +436,13 @@ the SHA-256 against the one published in the [README](../README.md).
 
 It needs administrator rights. Use **Restart as administrator** in the bottom-right
 corner. Items that need elevation are never pre-ticked and are refused without it.
+
+### A file could not be moved to the Recycle Bin
+
+The report includes the Windows error. For sharing or lock errors, the app also
+asks Windows Restart Manager which applications may be using the file. This is a
+best-effort clue, not proof that the listed app caused the failure. Close the
+relevant app yourself, then retry; the analyzer never closes processes for you.
 
 ### A cleanup freed less space than it said it would
 

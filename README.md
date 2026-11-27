@@ -164,6 +164,8 @@ cannot be undone — and *No* is the default button.
 
 **No telemetry, no network, no account.** Nothing leaves your machine. The app
 stores scan history and watched folders under `%LOCALAPPDATA%\WindowsSpaceAnalyzer`.
+History contains aggregate results and top-level folder names; watch settings
+include the folder paths you chose.
 Startup entries you disable remain in the app-managed registry location or
 disabled Startup subfolder until you restore them; there is no general
 preferences file.
@@ -277,6 +279,7 @@ space_analyzer/
     util.py                 size, count and time formatting
     system.py               drives, admin rights, protected paths, command runner
     scanner.py              disk scanner and measure_path
+    locks.py                best-effort Restart Manager diagnostics for locked files
     duplicates.py           duplicate file finder
     recycle.py              Recycle Bin send, empty and info
     safety.py               validate_target — the gate
@@ -327,6 +330,8 @@ web dashboard.** That decision drives every visual choice.
 Listed here rather than buried, because a tool that deletes files should be
 honest about what it does not do.
 
+- **No automatic refresh.** A drive scan runs only when you ask; it does not
+  monitor the disk in the background.
 - **Fixed drives only.** Removable and network drives are excluded on purpose,
   because the cleanup rules assume Windows-managed locations.
 - **Windows 10/11 only.** Older versions lack the commands and APIs used.

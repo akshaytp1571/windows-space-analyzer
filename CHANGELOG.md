@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- For Windows sharing and lock errors when moving files to the Recycle Bin, the
+  failure report can show possible applications reported by Restart Manager and
+  suggest closing the app before retrying. The app never closes processes.
+
+### Fixed
+
+- Corrected outdated export and local-data descriptions in the README and user
+  guide.
+
 ## [1.2.2] — 2026-11-27
 
 ### Fixed
@@ -40,7 +53,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Removed duplicate Startup rows caused by reading the shared current-user
   registry view twice, and stopped listing `desktop.ini` folder metadata as a
   startup program.
-
 ## [1.1.1] — 2026-10-27
 
 ### Fixed

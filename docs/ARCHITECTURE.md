@@ -38,6 +38,7 @@ run its tests on Linux too, so Windows-only code is guarded.
 | space_analyzer/scanner.py | A2 | Disk scanner and measure_path |
 | space_analyzer/duplicates.py | A1 | Duplicate file finder |
 | space_analyzer/recycle.py | B1 | Recycle Bin send, empty and info |
+| space_analyzer/locks.py | B1 | Best-effort Restart Manager process lookup for sharing failures |
 | space_analyzer/safety.py | B1 | validate_target |
 | space_analyzer/cleaner.py | B1 | delete_to_recycle and perform (dispatch by ActionKind) |
 | space_analyzer/analyzer.py | B2 | build_suggestions (rules, measuring, sorting) |
@@ -118,9 +119,12 @@ The scanner imports only models and util. It does its own reparse-point check, s
   - `paths` are sorted oldest-modified first. Result is sorted by `reclaimable_bytes` descending.
 
 ### recycle.py (B)
-- `send_to_recycle_bin(paths: list[str]) -> tuple[list[str], list[ActionFailure]]`. Returns (sent, failed). Imports send2trash lazily. Sends in batches, and falls back to one path at a time when a batch fails.
+- `send_to_recycle_bin(paths: list[str]) -> tuple[list[str], list[ActionFailure]]`. Returns (sent, failed). Imports send2trash lazily. Sends in batches, and falls back to one path at a time when a batch fails. For Windows sharing/lock errors only, it appends best-effort Restart Manager process names to the original failure reason. It never stops a process.
 - `empty_recycle_bin() -> bool`. Windows: `SHEmptyRecycleBinW(None, None, 0x7)` through ctypes. Returns True when the bin is empty afterwards.
 - `recycle_bin_info() -> tuple[int, int]`. Returns (bytes, item count) across fixed drives, from `<drive>\$Recycle.Bin`. Counts `$R` files as items. Errors are ignored.
+
+### locks.py (B1)
+- `processes_using(path: str) -> list[str]`. Windows-only, read-only Restart Manager lookup. Returns possible app/service names and process IDs, or an empty list when no process is reported or the API is unavailable. Callers must describe results as possible users, since the API does not prove which process caused a failure.
 
 ### safety.py (B)
 - `validate_target(path: str, allowed_roots: list[str], *, protected: list[str] | None = None, allowlist: list[str] | None = None) -> str | None`. `cleaner` computes `protected` (system.protected_roots()) and `allowlist` (system.system_allowlist()) once per call and passes them in; when omitted they are computed. Returns None when the target is allowed, otherwise a short reason. Checks in order: non-empty; not a drive root; not a folder directly under a drive root; not the user profile folder or a well-known user folder (the folder itself, not its contents); not `system.is_link`; within or equal to an allowed root; not `system.is_protected_path`. The folder checks use `os.path.isdir`, so single files are not affected.
